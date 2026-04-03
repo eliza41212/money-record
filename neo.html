@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Eliza 的銀包</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { 
+            --mint: #D0F2EE; 
+            --purple: #F0EBFF;
+            --dark: #2c3e50;
+            --text: #444;
+        }
+        
+        body { font-family: -apple-system, sans-serif; background-color: var(--mint); margin: 0; padding: 0; color: var(--text); }
+        .app-container { width: 100%; max-width: 480px; background: #fff; min-height: 100vh; margin: 0 auto; display: flex; flex-direction: column; box-shadow: 0 0 20px rgba(0,0,0,0.05); }
+        
+        /* Header & Total */
+        .total-panel { background: var(--purple); color: var(--dark); padding: 35px 20px; text-align: center; border-radius: 0 0 30px 30px; border-bottom: 2px solid var(--mint); }
+        .app-name { font-size: 12px; letter-spacing: 2px; opacity: 0.5; margin-bottom: 10px; font-weight: bold; }
+        .total-value { font-size: 40px; font-weight: 800; color: var(--dark); }
+
+        header { background: #fff; padding: 10px; position: sticky; top: 0; z-index: 100; }
+        .filter-bar { display: flex; justify-content: center; gap: 10px; margin-bottom: 10px; }
+        .filter-btn { background: var(--purple); border: none; padding: 8px 20px; border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--dark); }
+        .filter-btn.active { background: var(--mint); border: 1px solid var(--dark); }
+
+        /* View Toggle */
+        .view-toggle { display: flex; justify-content: center; padding: 10px; background: #fdfdfd; gap: 5px; }
+        .toggle-btn { background: #fff; border: 1px solid var(--purple); padding: 5px 15px; border-radius: 8px; font-size: 12px; cursor: pointer; flex: 1; max-width: 100px; }
+        .toggle-btn.active { background: var(--purple); font-weight: bold; }
+
+        /* Table Grouping Style */
+        .display-section { padding: 15px; background: #fff; min-height: 200px; }
+        #table-view { display: none; width: 100%; border-collapse: collapse; font-size: 13px; }
+        .group-header { background: var(--mint); font-weight: bold; padding: 8px !important; color: var(--dark); }
+        .group-subtotal { background: #fafafa; font-size: 11px; text-align: right; color: var(--dark); font-weight: bold; }
+        #table-view td { border-bottom: 1px solid var(--purple); padding: 12px 8px; }
+
+        /* List Styling */
+        .list-section { flex: 1; padding: 15px; padding-bottom: 100px; }
+        .expense-item { display: flex; justify-content: space-between; padding: 16px; background: var(--purple); border-radius: 18px; margin-bottom: 12px; align-items: center; cursor: pointer; border: 1px solid rgba(0,0,0,0.03); }
+        .item-info { flex: 1; }
+        .item-name { font-weight: 700; font-size: 16px; }
+        .item-note { font-size: 12px; color: #777; margin: 4px 0; border-left: 3px solid var(--mint); padding-left: 8px; }
+        .item-amount { font-weight: 800; font-size: 18px; color: var(--dark); }
+
+        /* FAB & Modal */
+        .fab { position: fixed; bottom: 30px; right: 30px; width: 60px; height: 60px; background: var(--dark); color: var(--mint); border-radius: 50%; font-size: 30px; border: none; box-shadow: 0 4px 15px rgba(0,0,0,0.2); cursor: pointer; z-index: 100; }
+        
+        .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.4); z-index: 1000; justify-content: center; align-items: flex-end; }
+        .modal-content { background: white; width: 100%; max-width: 480px; border-radius: 30px 30px 0 0; padding: 30px; box-sizing: border-box; }
+        input, select, textarea { width: 100%; padding: 14px; margin-bottom: 15px; border: 2px solid var(--purple); border-radius: 12px; font-size: 16px; box-sizing: border-box; background: #fff; }
+        .save-btn { background: var(--dark); color: var(--mint); border: none; padding: 18px; border-radius: 15px; font-weight: bold; font-size: 18px; cursor: pointer; width: 100%; }
+        .del-btn { color: #ff4d4d; border: 1px solid #ff4d4d; background: #fff; padding: 12px; border-radius: 12px; margin-top: 10px; width: 100%; cursor: pointer; display: none; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <div class="total-panel">
+        <div class="app-name">ELIZA'S WALLET</div>
+        <div id="summary-label" style="font-size:13px; opacity:0.6;">今日支出</div>
+        <div class="total-value">HK$ <span id="grand-total">0.0</span></div>
+    </div>
+
+    <header>
+        <div class="filter-bar">
+            <button class="filter-btn active" onclick="setFilter('day', this)">今日</button>
+            <button class="filter-btn" onclick="setFilter('month', this)">本月</button>
+            <button class="filter-btn" onclick="setFilter('year', this)">本年</button>
+        </div>
+    </header>
+
+    <div class="view-toggle">
+        <button id="btn-chart" class="toggle-btn active" onclick="toggleView('chart')">圖表分析</button>
+        <button id="btn-table" class="toggle-btn" onclick="toggleView('table')">分類表格</button>
+    </div>
+
+    <div class="display-section">
+        <canvas id="mainChart" style="max-height: 200px;"></canvas>
+        <table id="table-view">
+            <tbody id="table-body"></tbody>
+        </table>
+    </div>
+
+    <div class="list-section" id="expense-list"></div>
+</div>
+
+<button class="fab" onclick="playClick(); openModal();">+</button>
+
+<div class="modal" id="modal">
+    <div class="modal-content">
+        <h3 id="modal-title" style="margin-top:0">新增筆跡</h3>
+        <input type="hidden" id="edit-id">
+        <input type="date" id="f-date">
+        <input type="text" id="f-desc" placeholder="項目">
+        <div style="display:flex; gap:10px;">
+            <input type="number" id="f-amount" placeholder="金額 $" style="flex:1">
+            <select id="f-cat" style="flex:1">
+                <option value="🍔 餐飲">🍔 餐飲</option>
+                <option value="🚌 交通">🚌 交通</option>
+                <option value="🩺 學習">🩺 學習</option>
+                <option value="🛍️ 購物">🛍️ 購物</option>
+                <option value="✨ 其他">✨ 其他</option>
+            </select>
+        </div>
+        <textarea id="f-note" placeholder="備註..."></textarea>
+        <button class="save-btn" onclick="playClick(); save();">確認儲存</button>
+        <button id="btn-del" class="del-btn" onclick="playClick(); deleteItem();">🗑️ 刪除紀錄</button>
+        <button onclick="playClick(); closeModal();" style="width:100%; border:none; background:none; padding:15px; color:#999; cursor:pointer;">取消</button>
+    </div>
+</div>
+
+<script>
+    let expenses = JSON.parse(localStorage.getItem('eliza_wallet_v6')) || [];
+    let currentFilter = 'day', currentView = 'chart', chart = null;
+
+    // 🔊 模擬按鍵聲效
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playClick() {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(800, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.1);
+    }
+
+    function openModal(id = null) {
+        const delBtn = document.getElementById('btn-del');
+        if (id !== null) {
+            const item = expenses.find(e => e.id === id);
+            document.getElementById('edit-id').value = id;
+            document.getElementById('f-date').value = item.date;
+            document.getElementById('f-desc').value = item.desc;
+            document.getElementById('f-amount').value = item.amount;
+            document.getElementById('f-cat').value = item.cat;
+            document.getElementById('f-note').value = item.note || "";
+            delBtn.style.display = 'block';
+        } else {
+            document.getElementById('edit-id').value = "";
+            document.getElementById('f-date').valueAsDate = new Date();
+            document.getElementById('f-desc').value = "";
+            document.getElementById('f-amount').value = "";
+            delBtn.style.display = 'none';
+        }
+        document.getElementById('modal').style.display = 'flex';
+    }
+
+    function closeModal() { document.getElementById('modal').style.display = 'none'; }
+
+    function toggleView(view) {
+        currentView = view;
+        document.getElementById('mainChart').style.display = view === 'chart' ? 'block' : 'none';
+        document.getElementById('table-view').style.display = view === 'table' ? 'table' : 'none';
+        document.querySelectorAll('.toggle-btn').forEach(b => b.classList.toggle('active', b.id.includes(view)));
+        render();
+    }
+
+    function setFilter(f, btn) {
+        currentFilter = f;
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        render();
+    }
+
+    function save() {
+        const id = document.getElementById('edit-id').value;
+        const data = {
+            id: id ? parseInt(id) : Date.now(),
+            date: document.getElementById('f-date').value,
+            desc: document.getElementById('f-desc').value,
+            amount: parseFloat(document.getElementById('f-amount').value),
+            cat: document.getElementById('f-cat').value,
+            note: document.getElementById('f-note').value
+        };
+        if(!data.desc || isNaN(data.amount)) return;
+        if(id) { expenses[expenses.findIndex(e => e.id === parseInt(id))] = data; }
+        else { expenses.push(data); }
+        localStorage.setItem('eliza_wallet_v6', JSON.stringify(expenses));
+        closeModal(); render();
+    }
+
+    function deleteItem() {
+        if(!confirm("刪除呢筆數？")) return;
+        expenses = expenses.filter(e => e.id !== parseInt(document.getElementById('edit-id').value));
+        localStorage.setItem('eliza_wallet_v6', JSON.stringify(expenses));
+        closeModal(); render();
+    }
+
+    function render() {
+        const now = new Date();
+        const filtered = expenses.filter(i => {
+            const d = new Date(i.date);
+            if(currentFilter === 'day') return i.date === now.toISOString().split('T')[0];
+            if(currentFilter === 'month') return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+            return d.getFullYear() === now.getFullYear();
+        }).sort((a,b) => a.cat.localeCompare(b.cat)); // 按類別排序以便 Grouping
+
+        const total = filtered.reduce((s, i) => s + i.amount, 0);
+        document.getElementById('grand-total').innerText = total.toLocaleString();
+
+        // 渲染 List (按時間倒序)
+        const listItems = [...filtered].sort((a,b) => new Date(b.date) - new Date(a.date));
+        document.getElementById('expense-list').innerHTML = listItems.map(i => `
+            <div class="expense-item" onclick="playClick(); openModal(${i.id})">
+                <div class="item-info">
+                    <div class="item-name">${i.desc}</div>
+                    ${i.note ? `<div class="item-note">${i.note}</div>` : ''}
+                    <div style="font-size:11px; opacity:0.5;">${i.date} • ${i.cat}</div>
+                </div>
+                <div class="item-amount">-$${i.amount}</div>
+            </div>
+        `).join('');
+
+        // 渲染 Table (分組顯示)
+        let tableHTML = "";
+        let currentCat = "";
+        let catSubtotal = 0;
+        filtered.forEach((i, idx) => {
+            if(i.cat !== currentCat) {
+                if(currentCat !== "") tableHTML += `<tr><td colspan="2" class="group-subtotal">小計: $${catSubtotal}</td></tr>`;
+                currentCat = i.cat;
+                catSubtotal = 0;
+                tableHTML += `<tr><td colspan="2" class="group-header">${currentCat}</td></tr>`;
+            }
+            tableHTML += `<tr><td>${i.desc} <small style="color:#999">(${i.date.slice(5)})</small></td><td style="text-align:right">-$${i.amount}</td></tr>`;
+            catSubtotal += i.amount;
+            if(idx === filtered.length - 1) tableHTML += `<tr><td colspan="2" class="group-subtotal">小計: $${catSubtotal}</td></tr>`;
+        });
+        document.getElementById('table-body').innerHTML = tableHTML;
+
+        updateChart(filtered);
+    }
+
+    function updateChart(data) {
+        const ctx = document.getElementById('mainChart').getContext('2d');
+        const summary = {};
+        data.forEach(d => summary[d.cat] = (summary[d.cat] || 0) + d.amount);
+        if(chart) chart.destroy();
+        if(!Object.keys(summary).length || currentView !== 'chart') return;
+        chart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: Object.keys(summary),
+                datasets: [{ data: Object.values(summary), backgroundColor: ['#D0F2EE', '#F0EBFF', '#2c3e50', '#a29bfe', '#81ecec'] }]
+            },
+            options: { maintainAspectRatio: false, cutout: '75%', plugins: { legend: { position: 'bottom' } } }
+        });
+    }
+
+    render();
+</script>
+</body>
+</html>
